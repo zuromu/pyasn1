@@ -1005,29 +1005,39 @@ class ConstructedPayloadDecoderBase(AbstractConstructedPayloadDecoder):
             idx = 0
 
             while True:  # loop over components
-                if len(namedTypes) <= idx:
-                    asn1Spec = None
+                if not namedTypes:
+                    componentType = None
 
                 elif isSetType:
-                    asn1Spec = namedTypes.tagMapUnique
+                    componentType = namedTypes.tagMapUnique
 
                 else:
                     try:
                         if isDeterministic:
-                            asn1Spec = namedTypes[idx].asn1Object
+                            componentType = namedTypes[idx].asn1Object
 
                         elif namedTypes[idx].isOptional or namedTypes[idx].isDefaulted:
-                            asn1Spec = namedTypes.getTagMapNearPosition(idx)
+                            componentType = namedTypes.getTagMapNearPosition(idx)
 
                         else:
-                            asn1Spec = namedTypes[idx].asn1Object
+                            componentType = namedTypes[idx].asn1Object
 
                     except IndexError:
+                        for eoo_candidate in readFromStream(substrate, 2, options):
+                            if isinstance(eoo_candidate, SubstrateUnderrunError):
+                                yield eoo_candidate
+
+                        if eoo_candidate == EOO_SENTINEL:
+                            if LOG:
+                                LOG('end-of-octets sentinel found')
+                            break
+
+                        substrate.seek(-2, os.SEEK_CUR)
                         raise error.PyAsn1Error(
                             'Excessive components decoded at %r' % (asn1Object,)
                         )
 
-                for component in decodeFun(substrate, asn1Spec, allowEoo=True, **options):
+                for component in decodeFun(substrate, componentType, allowEoo=True, **options):
 
                     if isinstance(component, SubstrateUnderrunError):
                         yield component

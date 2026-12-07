@@ -2556,6 +2556,195 @@ class NestingDepthLimitTestCase(BaseTestCase):
             assert False, 'Deeply nested with schema not rejected'
 
 
+class IndefLenSchemaExcessiveComponentsTestCase(BaseTestCase):
+    """Test rejection of excessive components in indefinite-length SEQUENCEs."""
+
+    def setUp(self):
+        BaseTestCase.setUp(self)
+        openTypes = {
+            1: univ.Integer(),
+            2: univ.OctetString(),
+            3: univ.SequenceOf(componentType=univ.Integer()),
+        }
+        self.deterministicSeq = univ.Sequence(
+            componentType=namedtype.NamedTypes(
+                namedtype.NamedType('kind', univ.Integer()),
+                namedtype.NamedType(
+                    'payloads',
+                    univ.SequenceOf(componentType=univ.Any()),
+                    openType=opentype.OpenType('kind', openTypes),
+                ),
+            )
+        )
+        self.optionalDefaultedSeq = univ.Sequence(
+            componentType=namedtype.NamedTypes(
+                namedtype.NamedType('kind', univ.Integer()),
+                namedtype.NamedType(
+                    'payload',
+                    univ.Any(),
+                    openType=opentype.OpenType('kind', openTypes),
+                ),
+                namedtype.OptionalNamedType('note', univ.OctetString()),
+                namedtype.DefaultedNamedType('flag', univ.Boolean(False)),
+            )
+        )
+        self.implicitTaggedSet = univ.Set(
+            componentType=namedtype.NamedTypes(
+                namedtype.NamedType(
+                    'first',
+                    univ.Integer().subtype(
+                        implicitTag=tag.Tag(
+                            tag.tagClassContext, tag.tagFormatSimple, 0
+                        )
+                    ),
+                ),
+                namedtype.NamedType(
+                    'second',
+                    univ.OctetString().subtype(
+                        implicitTag=tag.Tag(
+                            tag.tagClassContext, tag.tagFormatSimple, 1
+                        )
+                    ),
+                ),
+            )
+        )
+
+    def testDeterministicSequenceExcessiveComponent(self):
+        # SEQUENCE (indef): INTEGER(0), SEQUENCE OF (), extra IA5String(''), EOO
+        payload = bytes.fromhex('3080020100300036000000')
+        for decodeOpenTypes in (False, True):
+            try:
+                decoder.decode(
+                    payload,
+                    asn1Spec=self.deterministicSeq,
+                    decodeOpenTypes=decodeOpenTypes,
+                )
+            except error.PyAsn1Error as exc:
+                assert 'excessive components' in str(exc).lower(), (
+                    'Unexpected error message: %s' % exc
+                )
+            except IndexError:
+                assert False, 'Got IndexError instead of PyAsn1Error'
+            else:
+                assert False, 'Excessive component in indefinite SEQUENCE tolerated'
+
+    def testOptionalDefaultedSequenceExcessiveComponent(self):
+        # SEQUENCE (indef): INTEGER(0), ANY(FALSE), BOOLEAN(FALSE) as flag,
+        # extra BOOLEAN(FALSE), EOO
+        payload = bytes.fromhex('30800201000101000101000101000000')
+        for decodeOpenTypes in (False, True):
+            try:
+                decoder.decode(
+                    payload,
+                    asn1Spec=self.optionalDefaultedSeq,
+                    decodeOpenTypes=decodeOpenTypes,
+                )
+            except error.PyAsn1Error as exc:
+                assert 'excessive components' in str(exc).lower(), (
+                    'Unexpected error message: %s' % exc
+                )
+            except IndexError:
+                assert False, 'Got IndexError instead of PyAsn1Error'
+            else:
+                assert False, 'Excessive component past NamedTypes boundary tolerated'
+
+    def testExactComponentCountStillDecodes(self):
+        # Deterministic SEQUENCE with exact 2 components + EOO + trailing bytes
+        payload = bytes.fromhex('308002010030000000dead')
+        value, rest = decoder.decode(payload, asn1Spec=self.deterministicSeq)
+        assert value['kind'] == 0
+        assert len(value['payloads']) == 0
+        assert rest == b'\xde\xad'
+
+        # Non-deterministic SEQUENCE filling optional-skipped last defaulted field + EOO
+        payload = bytes.fromhex('30800201000101000101000000beef')
+        value, rest = decoder.decode(payload, asn1Spec=self.optionalDefaultedSeq)
+        assert value['kind'] == 0
+        assert value['flag'] == univ.Boolean(False)
+        assert rest == b'\xbe\xef'
+
+    def testTruncatedOrMissingEooAfterLastComponent(self):
+        # EOF right after the last schema component (missing EOO)
+        try:
+            decoder.decode(
+                bytes.fromhex('30800201003000'),
+                asn1Spec=self.deterministicSeq,
+            )
+        except error.EndOfStreamError:
+            pass
+        else:
+            assert False, 'Missing EOO after last component tolerated'
+
+        # Only 1 byte of EOO present before EOF
+        try:
+            decoder.decode(
+                bytes.fromhex('3080020100300000'),
+                asn1Spec=self.deterministicSeq,
+            )
+        except error.SubstrateUnderrunError:
+            pass
+        else:
+            assert False, 'Truncated EOO after last component tolerated'
+
+    def testStreamingEooAfterLastComponent(self):
+        # Feed valid indefinite SEQUENCE with schema through a stream that returns
+        # only 1 byte when reading the 2-byte EOO sentinel the first time.
+        class SplitEooStream(io.BytesIO):
+            def __init__(self, data):
+                io.BytesIO.__init__(self, data)
+                self._splitOnce = True
+
+            def read(self, size=-1):
+                if size == 2 and self._splitOnce and self.tell() == 7:
+                    self._splitOnce = False
+                    return io.BytesIO.read(self, 1)
+                return io.BytesIO.read(self, size)
+
+        payload = bytes.fromhex('308002010030000000')
+        stream = SplitEooStream(payload)
+        iterator = iter(
+            decoder.StreamingDecoder(stream, asn1Spec=self.deterministicSeq)
+        )
+        results = []
+        for item in iterator:
+            results.append(item)
+
+        assert any(isinstance(r, error.SubstrateUnderrunError) for r in results)
+        assert results[-1]['kind'] == 0
+        assert len(results[-1]['payloads']) == 0
+
+    def testExcessiveNestedEmptySequenceRejectedImmediately(self):
+        # Extra nested empty SEQUENCE (30 02 30 00) after all schema components
+        # must fail with PyAsn1Error without schemalessly decoding the extra TLV.
+        payload = bytes.fromhex('30800201003000300230000000')
+        try:
+            decoder.decode(payload, asn1Spec=self.deterministicSeq)
+        except error.PyAsn1Error as exc:
+            assert 'excessive components' in str(exc).lower(), (
+                'Unexpected error message: %s' % exc
+            )
+        except (IndexError, AttributeError) as exc:
+            assert False, 'Got %s instead of PyAsn1Error' % type(exc).__name__
+        else:
+            assert False, 'Excessive nested empty SEQUENCE tolerated'
+
+    def testEmptySchemaSequenceStillAcceptsComponents(self):
+        payload = bytes.fromhex('30800201010201020000')
+        value, rest = decoder.decode(payload, asn1Spec=univ.Sequence())
+        assert len(value) == 2
+        assert value[0] == 1
+        assert value[1] == 2
+        assert rest == b''
+
+    def testSetOutOfOrderImplicitTagsIndefMode(self):
+        # SET (indef): [1] IMPLICIT 'A', [0] IMPLICIT 7, EOO
+        payload = bytes.fromhex('31808101418001070000')
+        value, rest = decoder.decode(payload, asn1Spec=self.implicitTaggedSet)
+        assert value['first'] == 7
+        assert value['second'] == b'A'
+        assert rest == b''
+
+
 class NonStreamingCompatibilityTestCase(BaseTestCase):
     def setUp(self):
         from pyasn1 import debug

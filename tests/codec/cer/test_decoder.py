@@ -452,6 +452,100 @@ class NestingDepthLimitTestCase(BaseTestCase):
             assert False, 'Got RecursionError instead of PyAsn1Error'
 
 
+class IndefLenSchemaExcessiveComponentsTestCase(BaseTestCase):
+    """Test CER decoder rejection of excessive components in indefinite SEQUENCEs."""
+
+    def setUp(self):
+        BaseTestCase.setUp(self)
+        openTypes = {
+            1: univ.Integer(),
+            2: univ.OctetString(),
+            3: univ.SequenceOf(componentType=univ.Integer()),
+        }
+        self.deterministicSeq = univ.Sequence(
+            componentType=namedtype.NamedTypes(
+                namedtype.NamedType('kind', univ.Integer()),
+                namedtype.NamedType(
+                    'payloads',
+                    univ.SequenceOf(componentType=univ.Any()),
+                    openType=opentype.OpenType('kind', openTypes),
+                ),
+            )
+        )
+        self.optionalDefaultedSeq = univ.Sequence(
+            componentType=namedtype.NamedTypes(
+                namedtype.NamedType('kind', univ.Integer()),
+                namedtype.NamedType(
+                    'payload',
+                    univ.Any(),
+                    openType=opentype.OpenType('kind', openTypes),
+                ),
+                namedtype.OptionalNamedType('note', univ.OctetString()),
+                namedtype.DefaultedNamedType('flag', univ.Boolean(False)),
+            )
+        )
+        self.implicitTaggedSet = univ.Set(
+            componentType=namedtype.NamedTypes(
+                namedtype.NamedType(
+                    'first',
+                    univ.Integer().subtype(
+                        implicitTag=tag.Tag(
+                            tag.tagClassContext, tag.tagFormatSimple, 0
+                        )
+                    ),
+                ),
+                namedtype.NamedType(
+                    'second',
+                    univ.OctetString().subtype(
+                        implicitTag=tag.Tag(
+                            tag.tagClassContext, tag.tagFormatSimple, 1
+                        )
+                    ),
+                ),
+            )
+        )
+
+    def testDeterministicSequenceExcessiveComponent(self):
+        payload = bytes.fromhex('30800201003080000036000000')
+        try:
+            decoder.decode(payload, asn1Spec=self.deterministicSeq)
+        except PyAsn1Error as exc:
+            assert 'excessive components' in str(exc).lower(), (
+                'Unexpected error message: %s' % exc
+            )
+        except IndexError:
+            assert False, 'Got IndexError instead of PyAsn1Error'
+        else:
+            assert False, 'Excessive component in CER SEQUENCE tolerated'
+
+    def testOptionalDefaultedSequenceExcessiveComponent(self):
+        payload = bytes.fromhex('30800201000101000101000101000000')
+        try:
+            decoder.decode(payload, asn1Spec=self.optionalDefaultedSeq)
+        except PyAsn1Error as exc:
+            assert 'excessive components' in str(exc).lower(), (
+                'Unexpected error message: %s' % exc
+            )
+        except IndexError:
+            assert False, 'Got IndexError instead of PyAsn1Error'
+        else:
+            assert False, 'Excessive component past CER NamedTypes boundary tolerated'
+
+    def testExactComponentCountStillDecodes(self):
+        payload = bytes.fromhex('3080020100308000000000')
+        value, rest = decoder.decode(payload, asn1Spec=self.deterministicSeq)
+        assert value['kind'] == 0
+        assert len(value['payloads']) == 0
+        assert rest == b''
+
+    def testSetOutOfOrderImplicitTagsIndefMode(self):
+        payload = bytes.fromhex('31808101418001070000')
+        value, rest = decoder.decode(payload, asn1Spec=self.implicitTaggedSet)
+        assert value['first'] == 7
+        assert value['second'] == b'A'
+        assert rest == b''
+
+
 suite = unittest.TestLoader().loadTestsFromModule(sys.modules[__name__])
 
 if __name__ == '__main__':
