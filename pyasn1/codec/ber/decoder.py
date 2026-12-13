@@ -251,6 +251,11 @@ class BitStringPayloadDecoder(AbstractSimplePayloadDecoder):
                 if isinstance(chunk, SubstrateUnderrunError):
                     yield chunk
 
+            if not chunk and trailingBits:
+                raise error.PyAsn1Error(
+                    'Trailing bits overflow %s' % trailingBits
+                )
+
             value = self.protoComponent.fromOctetString(
                 chunk, internalFormat=True, padding=trailingBits)
 

@@ -163,6 +163,18 @@ class BitStringDecoderTestCase(BaseTestCase):
             bytes((35, 8, 3, 2, 0, 169, 3, 2, 1, 138))
         ) == ((1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1), b'')
 
+    def testDefModeEmptyWithTrailingBits(self):
+        # X.690 8.6.2.3: if the bitstring is empty, the initial octet
+        # shall be zero, so trailing bits without a payload are malformed
+        for trailingBits in (1, 3, 7):
+            substrate = bytes((3, 1, trailingBits))
+            try:
+                decoder.decode(substrate)
+            except error.PyAsn1Error:
+                pass
+            else:
+                assert 0, 'malformed BIT STRING %r decoded' % substrate
+
     def testIndefModeChunked(self):
         assert decoder.decode(
             bytes((35, 128, 3, 2, 0, 169, 3, 2, 1, 138, 0, 0))

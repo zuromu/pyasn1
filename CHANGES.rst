@@ -21,6 +21,10 @@ Revision 0.7.0, released XX-XX-2026
   qualifies for a private advisory and a CVE versus what is handled
   as an ordinary public bug report
   [issue #96](https://github.com/pyasn1/pyasn1/issues/96)
+- Fixed malformed BER BIT STRING values declaring unused bits without any
+  payload octets being decoded into a value whose ``str()`` raised
+  ValueError. Such encodings are now rejected with PyAsn1Error
+  [issue #120](https://github.com/pyasn1/pyasn1/issues/120)
 
 Revision 0.6.5, released 26-10-2026
 ---------------------------------------
