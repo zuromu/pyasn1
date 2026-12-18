@@ -59,6 +59,21 @@ class IntegerEncoderTestCase(BaseTestCase):
             univ.Integer(-0xffffffffffffffff)
         ) == bytes((2, 9, 255, 0, 0, 0, 0, 0, 0, 0, 1))
 
+    def testNegIntMinimalOctets(self):
+        # X.690 8.3.2: the first octet and bit 8 of the second octet shall
+        # not all be ones, so -128 is one octet, not two.
+        assert encoder.encode(univ.Integer(-128)) == bytes((2, 1, 128))
+
+    def testNegIntMinimalOctetsLong(self):
+        assert encoder.encode(
+            univ.Integer(-0x8000)
+        ) == bytes((2, 2, 128, 0))
+
+    def testNegIntMinimalOctetsLongest(self):
+        assert encoder.encode(
+            univ.Integer(-0x8000000000000000)
+        ) == bytes((2, 8, 128, 0, 0, 0, 0, 0, 0, 0))
+
 
 class IntegerEncoderWithSchemaTestCase(BaseTestCase):
     def testPosInt(self):

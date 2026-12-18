@@ -1,6 +1,10 @@
 Revision 0.7.0, released XX-XX-2026
 ---------------------------------------
 
+- Fixed BER/CER/DER INTEGER encoding of negative values that are exact
+  powers of 256 (such as -128 and -32768): a redundant leading 0xff octet
+  was emitted instead of the minimal two's-complement form required by
+  X.690 8.3.2 [issue #117](https://github.com/pyasn1/pyasn1/issues/117)
 - Fixed OverflowError from BER/CER/DER length values that fit in the
   supported 8-octet length field but exceed the platform maximum readable
   size. Such oversized definite lengths are now rejected with PyAsn1Error.
