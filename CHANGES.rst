@@ -21,6 +21,9 @@ Revision 0.7.0, released XX-XX-2026
   qualifies for a private advisory and a CVE versus what is handled
   as an ordinary public bug report
   [issue #96](https://github.com/pyasn1/pyasn1/issues/96)
+- Fixed BER/CER/DER decoders raising IndexError instead of PyAsn1Error
+  on an empty BIT STRING fragment
+  [issue #119](https://github.com/pyasn1/pyasn1/issues/119)
 
 Revision 0.6.5, released 26-10-2026
 ---------------------------------------

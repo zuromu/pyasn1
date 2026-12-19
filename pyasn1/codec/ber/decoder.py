@@ -176,6 +176,9 @@ class BitStringPayloadDecoder(AbstractSimplePayloadDecoder):
 
     @staticmethod
     def _appendFragment(assembled, component, bitLength):
+        if not component:
+            raise error.PyAsn1Error('Empty BIT STRING fragment')
+
         trailingBits = component[0]
         if trailingBits > 7:
             raise error.PyAsn1Error(

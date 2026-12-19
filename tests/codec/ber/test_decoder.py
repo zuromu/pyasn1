@@ -221,6 +221,21 @@ class BitStringDecoderTestCase(BaseTestCase):
         else:
             assert 0, 'accepted mis-encoded bit-string constructed out of an integer'
 
+    def testEmptyFragment(self):
+        # An inner BIT STRING without content has no initial octet carrying
+        # the unused-bits count, so it must be rejected with PyAsn1Error
+        # rather than raising IndexError from the fragment assembly.
+        for substrate in (
+                bytes((3, 128, 96, 0, 0)),
+                bytes((35, 2, 3, 0)),
+                bytes((35, 128, 3, 0, 0, 0))):
+            try:
+                decoder.decode(substrate)
+            except error.PyAsn1Error:
+                pass
+            else:
+                assert 0, 'empty bit string fragment tolerated'
+
 
 class OctetStringDecoderTestCase(BaseTestCase):
     def testDefMode(self):
