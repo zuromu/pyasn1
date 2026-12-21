@@ -213,6 +213,14 @@ class BitStringDecoderTestCase(BaseTestCase):
             substrateFun=lambda a, b, c: (b, b[c:])
         ) == (bytes((3, 2, 0, 169, 3, 2, 1, 138, 0, 0)), b'')
 
+    def testIndefModeEmptyFragment(self):
+        try:
+            decoder.decode(bytes((3, 128, 96, 0, 0, 0)))
+        except error.PyAsn1Error:
+            pass
+        else:
+            assert 0, 'empty BIT STRING fragment tolerated'
+
     def testTypeChecking(self):
         try:
             decoder.decode(bytes((35, 4, 2, 2, 42, 42)))
