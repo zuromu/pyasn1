@@ -397,6 +397,14 @@ class BitStringTestCase(BaseTestCase):
         assert self.b.clone('1010100110001010') == (1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0)
         assert self.b.clone((1, 0, 1)) == (1, 0, 1)
 
+    def testSeqWithNonBinaryValues(self):
+        try:
+            univ.BitString([0, 2])
+        except error.PyAsn1Error:
+            pass
+        else:
+            assert False, 'non-binary bit value tolerated'
+
     def testStr(self):
         assert str(self.b.clone('Urgent')) == '01'
 
