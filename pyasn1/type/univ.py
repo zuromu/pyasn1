@@ -676,7 +676,12 @@ class BitString(base.SimpleAsn1Type):
                 return self.fromBinaryString(value, internalFormat=True)
 
         elif isinstance(value, (tuple, list)):
-            return self.fromBinaryString(''.join([b and '1' or '0' for b in value]), internalFormat=True)
+            for i, b in enumerate(value):
+                if b not in (0, 1):
+                    raise error.PyAsn1Error(
+                        'Bit value %d is not 0 or 1' % (b,)
+                    )
+            return self.fromBinaryString(''.join(['1' if b else '0' for b in value]), internalFormat=True)
 
         elif isinstance(value, BitString):
             return SizedInteger(value).setBitLength(len(value))
