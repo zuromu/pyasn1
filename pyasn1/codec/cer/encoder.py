@@ -70,22 +70,23 @@ class TimeEncoderMixIn(object):
 
             numbers = list(numbers)
 
-            searchIndex = min(numbers.index(self.DOT_CHAR) + 4, len(numbers) - 1)
+            dotIndex = numbers.index(self.DOT_CHAR)
 
-            while numbers[searchIndex] != self.DOT_CHAR:
-                if numbers[searchIndex] == self.ZERO_CHAR:
-                    del numbers[searchIndex]
-                    isModified = True
+            # Remove trailing zeros from the fractional seconds portion.
+            # Per X.690, only trailing zeros (zeros at the end of the fraction,
+            # right before the Z) may be dropped; leading and embedded zeros
+            # must be preserved.
+            # The fractional portion is numbers[dotIndex+1:-1]; trailing zeros
+            # are at position -2, -3, etc. (just before Z).
+            while len(numbers) > dotIndex + 1 and numbers[-2] == self.ZERO_CHAR:
+                del numbers[-2]
+                isModified = True
 
-                searchIndex -= 1
-
-            searchIndex += 1
-
-            if searchIndex < len(numbers):
-                if numbers[searchIndex] == self.Z_CHAR:
-                    # drop hanging comma
-                    del numbers[searchIndex - 1]
-                    isModified = True
+            # If no fractional digits remain (only Z is left after the dot),
+            # drop the hanging comma (the dot).
+            if len(numbers) > dotIndex and numbers[dotIndex + 1] == self.Z_CHAR:
+                del numbers[dotIndex]
+                isModified = True
 
             if isModified:
                 value = value.clone(numbers)
