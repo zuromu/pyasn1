@@ -558,7 +558,11 @@ class BitString(base.SimpleAsn1Type):
         """Get |ASN.1| value as a text string of bits.
         """
         binString = bin(self._value)[2:]
-        return '0' * (len(self._value) - len(binString)) + binString
+        try:
+            bitLength = len(self._value)
+        except ValueError:
+            bitLength = self._value.bit_length()
+        return '0' * (bitLength - len(binString)) + binString
 
     @classmethod
     def fromHexString(cls, value, internalFormat=False, prepend=None):
