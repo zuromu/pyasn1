@@ -433,6 +433,24 @@ class BitStringTestCase(BaseTestCase):
         assert self.b.clone('11000000011001').asInteger() == 12313
         assert self.b.clone('1100110011011111').asInteger() == 52447
 
+    def testFromHexStringInvalid(self):
+        for bad in ('0xFF', 'F_F', '-1', '+1', ' FF'):
+            try:
+                univ.BitString(hexValue=bad)
+            except error.PyAsn1Error:
+                pass
+            else:
+                assert False, 'accepted %r' % (bad,)
+
+    def testFromBinaryStringInvalid(self):
+        for bad in ('0b11', '1_1', '-1', '+1', ' 11'):
+            try:
+                univ.BitString(binValue=bad)
+            except error.PyAsn1Error:
+                pass
+            else:
+                assert False, 'accepted %r' % (bad,)
+
     def testStaticDef(self):
 
         class BitString(univ.BitString):
