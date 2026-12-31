@@ -397,6 +397,24 @@ class BitStringTestCase(BaseTestCase):
         assert self.b.clone('1010100110001010') == (1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0)
         assert self.b.clone((1, 0, 1)) == (1, 0, 1)
 
+    def testInvalidHexString(self):
+        for bad in ('0xFF', 'F_F', '-1', '+FF', ' FF ', 'DEAD BEEF'):
+            try:
+                univ.BitString(hexValue=bad)
+            except error.PyAsn1Error:
+                pass
+            else:
+                assert 0, 'BitString(hexValue=%r) should fail' % (bad,)
+
+    def testInvalidBinString(self):
+        for bad in ('0b11', '1_1', '-1', '+1', ' 11 ', '1012'):
+            try:
+                univ.BitString(binValue=bad)
+            except error.PyAsn1Error:
+                pass
+            else:
+                assert 0, 'BitString(binValue=%r) should fail' % (bad,)
+
     def testStr(self):
         assert str(self.b.clone('Urgent')) == '01'
 

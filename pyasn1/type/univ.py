@@ -570,6 +570,8 @@ class BitString(base.SimpleAsn1Type):
             Text string like 'DEADBEEF'
         """
         try:
+            if not all(c in '0123456789abcdefABCDEF' for c in value):
+                raise ValueError('non-hexadecimal characters in initializer')
             value = SizedInteger(value, 16).setBitLength(len(value) * 4)
 
         except ValueError as exc:
@@ -595,6 +597,8 @@ class BitString(base.SimpleAsn1Type):
             Text string like '1010111'
         """
         try:
+            if not all(c in '01' for c in value):
+                raise ValueError('non-binary characters in initializer')
             value = SizedInteger(value or '0', 2).setBitLength(len(value))
 
         except ValueError as exc:
